@@ -43,7 +43,6 @@ struct HomeView: View {
                                         viewModel.saveActiveOrder()
                                     }
                                 )
-                                // Allow dragging poster to inactive area
                                 .onDrag {
                                     NSItemProvider(object: poster.id.uuidString as NSString)
                                 }
@@ -56,7 +55,6 @@ struct HomeView: View {
                         }
                         .padding(.horizontal)
                     }
-                    // Allow dropping inactive → active
                     .onDrop(of: [.text],
                             delegate: PosterDropDelegate(target: "active", viewModel: viewModel))
 
@@ -92,7 +90,6 @@ struct HomeView: View {
                         }
                         .padding(.horizontal)
                     }
-                    // Allow dropping active → inactive
                     .onDrop(of: [.text],
                             delegate: PosterDropDelegate(target: "inactive", viewModel: viewModel))
 
@@ -102,24 +99,32 @@ struct HomeView: View {
                             Text("Poster Display")
                                 .font(.headline)
                             Spacer()
-                            // Test (icon only)
+
+                            // Test connection
                             Button {
-                                isTesting = true
-                                testResult = nil
-                                viewModel.testPrimaryConnection { ok in
+                                Task {
+                                    isTesting = true
+                                    testResult = nil
+                                    testResult = await viewModel.testPrimaryConnection()
                                     isTesting = false
-                                    testResult = ok
                                 }
                             } label: {
                                 Image(systemName: "wave.3.right")
                             }
-                            .disabled(viewModel.primaryDevice == nil)
+                            .disabled(viewModel.primaryDevice == nil || isTesting)
 
-                            // Sync (icon only)
-                            Button { viewModel.syncPostersToPi() } label: {
-                                Image(systemName: "arrow.triangle.2.circlepath")
+                            // Sync
+                            Button {
+                                Task { await viewModel.syncPostersToPi() }
+                            } label: {
+                                if viewModel.isSyncing {
+                                    ProgressView()
+                                        .scaleEffect(0.8)
+                                } else {
+                                    Image(systemName: "arrow.triangle.2.circlepath")
+                                }
                             }
-                            .disabled(viewModel.primaryDevice == nil)
+                            .disabled(viewModel.primaryDevice == nil || viewModel.isSyncing)
                         }
 
                         Group {
@@ -235,7 +240,27 @@ struct HomeView: View {
             } message: {
                 Text("Enter the IP address of your poster display.")
             }
-            
+
+            // Sync error alert
+            .alert("Sync Failed", isPresented: Binding(
+                get: { viewModel.syncError != nil },
+                set: { if !$0 { viewModel.syncError = nil } }
+            )) {
+                Button("OK", role: .cancel) { viewModel.syncError = nil }
+            } message: {
+                Text(viewModel.syncError ?? "")
+            }
+
+            // Search error alert
+            .alert("Search Failed", isPresented: Binding(
+                get: { viewModel.searchError != nil },
+                set: { if !$0 { viewModel.searchError = nil } }
+            )) {
+                Button("OK", role: .cancel) { viewModel.searchError = nil }
+            } message: {
+                Text(viewModel.searchError ?? "")
+            }
+
             .sheet(isPresented: $viewModel.showPaywall) {
                 PaywallView()
                     .environmentObject(viewModel)
@@ -244,6 +269,7 @@ struct HomeView: View {
     }
 
     // MARK: - Helpers
+
     private var statusColor: Color {
         if let ok = testResult { return ok ? .green : .red }
         return .gray
@@ -317,7 +343,7 @@ struct DraggablePosterView: View {
         let moved = posters.remove(at: fromIndex)
         posters.insert(moved, at: toIndex)
 
-        onReorder?() // persist order
+        onReorder?()
     }
 }
 
@@ -356,5 +382,4 @@ struct PosterDropDelegate: DropDelegate {
         let poster = viewModel.activePosters.remove(at: idx)
         viewModel.deactivatePoster(poster)
     }
-
 }
