@@ -31,7 +31,7 @@ struct QRScannerView: UIViewControllerRepresentable {
             self.parent = parent
         }
 
-        func didFindQRCode(_ code: String) {
+        @MainActor func didFindQRCode(_ code: String) {
             parent.viewModel.updateIPAddress(from: code)
             parent.presentationMode.wrappedValue.dismiss()
         }

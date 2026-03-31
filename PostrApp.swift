@@ -1,4 +1,5 @@
 //
+//
 //  PostrApp.swift
 //  Postr
 //
@@ -9,9 +10,16 @@ import SwiftUI
 
 @main
 struct PostrApp: App {
+    @StateObject private var viewModel = AppViewModel()
+
     var body: some Scene {
         WindowGroup {
             HomeView()
+                .environmentObject(viewModel)
+                .task {
+                    await viewModel.initializeSubscriptions()
+                }
+
         }
     }
 }
