@@ -4,7 +4,9 @@
 <dict>
 	<key>NSAppTransportSecurity</key>
 	<dict>
-		<key>NSAllowsArbitraryLoads</key>
+		<!-- Allow plain HTTP to local network devices (Pi displays).
+		     External APIs (TMDB) use HTTPS and are unaffected. -->
+		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
 </dict>

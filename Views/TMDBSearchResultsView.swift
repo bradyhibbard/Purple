@@ -15,7 +15,8 @@ struct TMDBSearchResultsView: View {
     var body: some View {
         NavigationView {
             VStack {
-                TextField("Search for a movie...", text: $viewModel.searchText, onCommit: performSearch)
+                TextField("Search for a movie...", text: $viewModel.searchText)
+                    .onSubmit { performSearch() }
                     .padding()
                     .textFieldStyle(RoundedBorderTextFieldStyle())
                     .submitLabel(.search)
@@ -23,7 +24,7 @@ struct TMDBSearchResultsView: View {
                 if isLoading {
                     ProgressView("Loading...")
                         .padding()
-                } else if let errorMessage = errorMessage {
+                } else if let errorMessage {
                     Text(errorMessage)
                         .foregroundColor(.red)
                         .padding()
@@ -80,17 +81,15 @@ struct TMDBSearchResultsView: View {
         isLoading = true
         errorMessage = nil
 
-        TMDBService.searchMovies(query: q) { result in
-            DispatchQueue.main.async {
-                isLoading = false
-                switch result {
-                case .success(let movies):
-                    viewModel.searchResults = movies
-                case .failure(let error):
-                    viewModel.searchResults = []
-                    errorMessage = error.localizedDescription
-                }
+        Task {
+            do {
+                let movies = try await TMDBService.searchMovies(query: q)
+                viewModel.searchResults = movies
+            } catch {
+                viewModel.searchResults = []
+                errorMessage = error.localizedDescription
             }
+            isLoading = false
         }
     }
 }

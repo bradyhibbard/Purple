@@ -35,10 +35,10 @@ class AppViewModel: ObservableObject {
     @Published var showSettings: Bool = false
     @Published var showPaywall: Bool = false
 
-
     // MARK: - Search
     @Published var searchText: String = ""
     @Published var searchResults: [TMDBMovie] = []
+    @Published var searchError: String?
 
     // MARK: - Posters
     @Published var activePosters: [Poster] = []
@@ -50,6 +50,10 @@ class AppViewModel: ObservableObject {
 
     private var primaryIP: String? { primaryDevice?.ipAddress }
     var primaryDevice: PosterDevice? { devices.first(where: { $0.isPrimary }) ?? devices.first }
+
+    // MARK: - Sync state
+    @Published var isSyncing: Bool = false
+    @Published var syncError: String?
 
     // MARK: - Storage
     private var libraryURL: URL {
@@ -91,21 +95,24 @@ class AppViewModel: ObservableObject {
     }
 
     // MARK: - Persistence
+
     private func refreshAllPosters() {
-        // Merge & dedupe by id, keeping "active" flags correct
         var dict: [UUID: Poster] = [:]
         for p in inactivePosters { dict[p.id] = p }
-        for p in activePosters { dict[p.id] = p } // active wins
+        for p in activePosters   { dict[p.id] = p } // active wins
         allPosters = Array(dict.values)
     }
 
     func saveLibrary() {
-        do {
-            let lib = PosterLibrary(active: activePosters, inactive: inactivePosters, devices: devices)
-            let data = try JSONEncoder().encode(lib)
-            try data.write(to: libraryURL, options: .atomic)
-        } catch {
-            print("saveLibrary error:", error)
+        let lib = PosterLibrary(active: activePosters, inactive: inactivePosters, devices: devices)
+        let url = libraryURL
+        Task.detached(priority: .background) {
+            do {
+                let data = try JSONEncoder().encode(lib)
+                try data.write(to: url, options: .atomic)
+            } catch {
+                print("saveLibrary error:", error)
+            }
         }
     }
 
@@ -114,20 +121,19 @@ class AppViewModel: ObservableObject {
             let data = try Data(contentsOf: libraryURL)
             var lib = try JSONDecoder().decode(PosterLibrary.self, from: data)
 
-            // Normalize any legacy absolute paths to filenames for stability
-            lib.active = lib.active.map { normalizePosterPath($0) }
+            lib.active   = lib.active.map   { normalizePosterPath($0) }
             lib.inactive = lib.inactive.map { normalizePosterPath($0) }
 
-            self.activePosters = lib.active
+            self.activePosters   = lib.active
             self.inactivePosters = lib.inactive
-            self.devices = lib.devices
+            self.devices         = lib.devices
             refreshAllPosters()
 
             saveLibrary()
         } catch {
-            self.activePosters = []
+            self.activePosters   = []
             self.inactivePosters = []
-            self.devices = []
+            self.devices         = []
             refreshAllPosters()
         }
     }
@@ -145,24 +151,25 @@ class AppViewModel: ObservableObject {
     }
 
     // MARK: - TMDB Search
+
     func searchTMDb() {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { searchResults = []; return }
+        searchError = nil
 
-        TMDBService.searchMovies(query: query) { [weak self] result in
-            DispatchQueue.main.async {
-                guard let self else { return }
-                switch result {
-                case .success(let movies):
-                    self.searchResults = movies
-                case .failure:
-                    self.searchResults = []
-                }
+        Task {
+            do {
+                let movies = try await TMDBService.searchMovies(query: query)
+                self.searchResults = movies
+            } catch {
+                self.searchResults = []
+                self.searchError = error.localizedDescription
             }
         }
     }
 
     // MARK: - Poster helpers
+
     func addInactivePoster(_ poster: Poster) {
         if !inactivePosters.contains(where: { $0.id == poster.id }) {
             inactivePosters.append(poster)
@@ -173,9 +180,7 @@ class AppViewModel: ObservableObject {
 
     func activatePoster(_ poster: Poster) {
         guard !isFreeCapped else {
-            print("Free tier limit reached (\(freePosterLimit) active posters). Show upgrade prompt.")
             self.showPaywall = true
-
             return
         }
 
@@ -215,18 +220,12 @@ class AppViewModel: ObservableObject {
     }
 
     // MARK: - Poster ordering
-    func saveActiveOrder() {
-        for i in 0..<activePosters.count {
-            activePosters[i].isActive = true
-        }
-        for i in 0..<inactivePosters.count {
-            inactivePosters[i].isActive = false
-        }
 
+    func saveActiveOrder() {
+        for i in 0..<activePosters.count   { activePosters[i].isActive   = true  }
+        for i in 0..<inactivePosters.count { inactivePosters[i].isActive = false }
         refreshAllPosters()
         saveLibrary()
-
-        print("Active poster order saved (\(activePosters.count) posters).")
     }
 
     func deletePosterFromLibrary(_ poster: Poster) {
@@ -235,7 +234,7 @@ class AppViewModel: ObservableObject {
             do { try FileManager.default.removeItem(at: url) }
             catch { print("deletePosterFromLibrary: file remove error:", error) }
         }
-        activePosters.removeAll { $0.id == poster.id }
+        activePosters.removeAll   { $0.id == poster.id }
         inactivePosters.removeAll { $0.id == poster.id }
         refreshAllPosters()
         saveLibrary()
@@ -249,6 +248,7 @@ class AppViewModel: ObservableObject {
     }
 
     // MARK: - Devices
+
     func addDevice(ip: String, name: String? = nil, setPrimary: Bool = false) {
         let trimmed = ip.trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: "http://", with: "")
@@ -283,48 +283,48 @@ class AppViewModel: ObservableObject {
         }
     }
 
-    func testPrimaryConnection(completion: @escaping (Bool) -> Void) {
-        guard let ip = primaryIP else { completion(false); return }
-        APIService.testConnection(to: ip, completion: completion)
+    func testPrimaryConnection() async -> Bool {
+        guard let ip = primaryIP else { return false }
+        return await APIService.testConnection(to: ip)
     }
 
     // MARK: - Sync to Pi
+
     struct ManifestPoster: Codable { let title: String; let filename: String }
     struct Manifest: Codable { let posters: [ManifestPoster] }
 
-    func syncPostersToPi() {
-        guard let ip = primaryIP, var primary = primaryDevice else {
-            print("No primary device set."); return
-        }
+    func syncPostersToPi() async {
+        guard let ip = primaryIP, var primary = primaryDevice else { return }
+        isSyncing = true
+        syncError = nil
 
         let fileURLs = activePosters.map { fileURL(for: $0.imagePath) }
-
         let manifestItems = activePosters.map { ManifestPoster(title: $0.title, filename: $0.imagePath) }
         let manifestData = try? JSONEncoder().encode(Manifest(posters: manifestItems))
         let manifestJSON = manifestData.flatMap { String(data: $0, encoding: .utf8) }
 
-        APIService.syncPosters(to: ip, files: fileURLs, manifestJSON: manifestJSON) { [weak self] result in
-            guard let self else { return }
-            switch result {
-            case .success:
-                primary.lastSyncAt = Date()
-                if let idx = self.devices.firstIndex(where: { $0.id == primary.id }) {
-                    self.devices[idx] = primary
-                }
-                self.saveLibrary()
-                print("Sync complete")
-            case .failure(let error):
-                print("Sync failed:", error.localizedDescription)
+        do {
+            try await APIService.syncPosters(to: ip, files: fileURLs, manifestJSON: manifestJSON)
+            primary.lastSyncAt = Date()
+            if let idx = devices.firstIndex(where: { $0.id == primary.id }) {
+                devices[idx] = primary
             }
+            saveLibrary()
+        } catch {
+            syncError = error.localizedDescription
         }
+
+        isSyncing = false
     }
 
     // MARK: - QR back-compat
+
     func updateIPAddress(from qrContent: String) {
         addDevice(ip: qrContent, name: nil, setPrimary: devices.isEmpty)
     }
 
     // MARK: - Purchase helpers
+
     func availableProducts() -> [Product] {
         purchaseManager.products
     }
