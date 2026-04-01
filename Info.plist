@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+
+	<!-- ── Network ──────────────────────────────────────────────────────── -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<!-- Allow plain HTTP to local network devices (Pi displays).
@@ -9,5 +11,20 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+
+	<!-- Required: explains why the app accesses local network devices -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Postr connects to your poster display over your local network to sync posters and send playback commands.</string>
+
+	<!-- ── Camera ────────────────────────────────────────────────────────── -->
+	<!-- Required: app uses AVFoundation to scan QR codes for device setup -->
+	<key>NSCameraUsageDescription</key>
+	<string>Postr uses the camera to scan your poster display's QR code so you can connect quickly without typing an IP address.</string>
+
+	<!-- ── Encryption / Export Compliance ────────────────────────────────── -->
+	<!-- The app uses standard HTTPS (ATS). No custom or non-exempt encryption. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+
 </dict>
 </plist>

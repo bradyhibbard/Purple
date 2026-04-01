@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct HomeView: View {
-    @StateObject var viewModel = AppViewModel()
+    @EnvironmentObject var viewModel: AppViewModel
     @State private var showAddPosterScreen = false
     @State private var showSearchResults = false
 

@@ -329,12 +329,9 @@ class AppViewModel: ObservableObject {
         purchaseManager.products
     }
 
-    func purchase(_ product: Product) async {
-        do {
-            try await purchaseManager.purchase(product)
-        } catch {
-            print("Purchase failed:", error.localizedDescription)
-        }
+    /// Returns `true` if the purchase succeeded and entitlement was granted.
+    func purchase(_ product: Product) async throws -> Bool {
+        try await purchaseManager.purchase(product)
     }
 
     func restorePurchases() async {

@@ -9,7 +9,7 @@ import SwiftUI
 import AVFoundation
 
 struct QRScannerView: UIViewControllerRepresentable {
-    @Environment(\.presentationMode) var presentationMode
+    @Environment(\.dismiss) var dismiss
     var viewModel: AppViewModel
 
     func makeCoordinator() -> Coordinator {
@@ -33,7 +33,7 @@ struct QRScannerView: UIViewControllerRepresentable {
 
         @MainActor func didFindQRCode(_ code: String) {
             parent.viewModel.updateIPAddress(from: code)
-            parent.presentationMode.wrappedValue.dismiss()
+            parent.dismiss()
         }
     }
 }

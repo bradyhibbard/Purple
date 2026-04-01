@@ -20,7 +20,8 @@ struct PosterSettingsView: View {
     var body: some View {
         NavigationView {
             Form {
-                Section(header: Text("Slideshow Settings")) {
+                Section(header: Text("Slideshow Settings"),
+                        footer: Text("These settings are sent to your poster display the next time you sync.")) {
                     Toggle("Enable Slideshow", isOn: $slideshowEnabled)
 
                     Picker("Transition Style", selection: $transitionStyle) {
@@ -37,16 +38,25 @@ struct PosterSettingsView: View {
                 Section(header: Text("Startup")) {
                     Toggle("Start on Boot", isOn: $startOnBoot)
                 }
+
+                // MARK: About — TMDB attribution required by API terms of service
+                Section(header: Text("About")) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("This product uses the TMDB API but is not endorsed or certified by TMDB.")
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
+                        Link("themoviedb.org", destination: URL(string: "https://www.themoviedb.org")!)
+                            .font(.footnote)
+                    }
+                    .padding(.vertical, 4)
+                }
             }
-            .navigationTitle("Poster Settings")
+            .navigationTitle("Settings")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
-                        dismiss()
-                    }
+                    Button("Done") { dismiss() }
                 }
             }
         }
     }
 }
-

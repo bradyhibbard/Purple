@@ -8,6 +8,10 @@
 import SwiftUI
 import StoreKit
 
+// TODO: Replace these with your live URLs before App Store submission.
+private let privacyPolicyURL = URL(string: "https://yourwebsite.com/privacy")!
+private let termsOfUseURL    = URL(string: "https://yourwebsite.com/terms")!
+
 struct PaywallView: View {
     @EnvironmentObject var viewModel: AppViewModel
     @Environment(\.dismiss) var dismiss
@@ -19,7 +23,8 @@ struct PaywallView: View {
         NavigationView {
             ScrollView {
                 VStack(spacing: 28) {
-                    // Header
+
+                    // MARK: Header
                     VStack(spacing: 12) {
                         Image(systemName: "film")
                             .resizable()
@@ -41,43 +46,46 @@ struct PaywallView: View {
 
                     Divider().padding(.horizontal)
 
-                    // Benefits list
+                    // MARK: Benefits
                     VStack(alignment: .leading, spacing: 12) {
-                        FeatureRow(icon: "infinity", text: "Unlimited active posters")
-                        FeatureRow(icon: "cloud.fill", text: "Cloud sync & remote control")
+                        FeatureRow(icon: "infinity",                    text: "Unlimited active posters")
+                        FeatureRow(icon: "cloud.fill",                  text: "Cloud sync & remote control")
                         FeatureRow(icon: "arrow.triangle.2.circlepath", text: "Automatic TMDB updates")
-                        FeatureRow(icon: "wand.and.stars", text: "Cinematic transitions & custom slideshows")
-                        FeatureRow(icon: "lock.open.display", text: "No watermark, premium themes")
+                        FeatureRow(icon: "wand.and.stars",              text: "Cinematic transitions & custom slideshows")
+                        FeatureRow(icon: "lock.open.display",           text: "No watermark, premium themes")
                     }
                     .padding(.horizontal)
 
-                    // Purchase buttons
+                    // MARK: Purchase buttons
                     VStack(spacing: 16) {
                         if viewModel.availableProducts().isEmpty {
                             ProgressView("Loading pricing...")
                         } else {
                             ForEach(viewModel.availableProducts(), id: \.id) { product in
                                 Button {
-                                    Task {
-                                        await buy(product)
-                                    }
+                                    Task { await buy(product) }
                                 } label: {
-                                    Text("Get \(product.displayName) – \(product.displayPrice)")
-                                        .fontWeight(.semibold)
-                                        .frame(maxWidth: .infinity)
-                                        .padding()
-                                        .background(Color.accentColor)
-                                        .foregroundColor(.white)
-                                        .cornerRadius(12)
+                                    if isPurchasing {
+                                        ProgressView()
+                                            .tint(.white)
+                                            .frame(maxWidth: .infinity)
+                                            .padding()
+                                    } else {
+                                        Text("Get \(product.displayName) – \(product.displayPrice)")
+                                            .fontWeight(.semibold)
+                                            .frame(maxWidth: .infinity)
+                                            .padding()
+                                    }
                                 }
+                                .background(Color.accentColor)
+                                .foregroundColor(.white)
+                                .cornerRadius(12)
                                 .disabled(isPurchasing)
                             }
                         }
 
                         Button("Restore Purchases") {
-                            Task {
-                                await viewModel.restorePurchases()
-                            }
+                            Task { await viewModel.restorePurchases() }
                         }
                         .font(.footnote)
                         .foregroundColor(.secondary)
@@ -89,8 +97,26 @@ struct PaywallView: View {
                         Text(error)
                             .font(.footnote)
                             .foregroundColor(.red)
-                            .padding(.top)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal)
                     }
+
+                    // MARK: Subscription disclosure (required by App Store guideline 3.1.2)
+                    VStack(spacing: 8) {
+                        Text("Subscriptions automatically renew unless cancelled at least 24 hours before the end of the billing period. You can manage or cancel your subscription in your Apple ID Account Settings.")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                            .multilineTextAlignment(.center)
+
+                        HStack(spacing: 16) {
+                            Link("Privacy Policy", destination: privacyPolicyURL)
+                            Text("·").foregroundColor(.secondary)
+                            Link("Terms of Use", destination: termsOfUseURL)
+                        }
+                        .font(.caption)
+                    }
+                    .padding(.horizontal)
+                    .padding(.bottom, 8)
 
                     Spacer()
                 }
@@ -113,8 +139,8 @@ struct PaywallView: View {
         defer { isPurchasing = false }
 
         do {
-            await viewModel.purchase(product)
-            dismiss()
+            let granted = try await viewModel.purchase(product)
+            if granted { dismiss() }
         } catch {
             purchaseError = error.localizedDescription
         }
@@ -127,8 +153,7 @@ private struct FeatureRow: View {
 
     var body: some View {
         Label {
-            Text(text)
-                .font(.body)
+            Text(text).font(.body)
         } icon: {
             Image(systemName: icon)
                 .frame(width: 24)

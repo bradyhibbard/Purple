@@ -38,21 +38,23 @@ final class PurchaseManager: ObservableObject {
         listenForTransactions()
     }
 
-    func purchase(_ product: Product) async throws {
+    /// Returns `true` if the purchase succeeded and entitlement was granted.
+    func purchase(_ product: Product) async throws -> Bool {
         let result = try await product.purchase()
         switch result {
         case .success(let verification):
             let transaction = try checkVerified(verification)
             await handle(transaction: transaction)
             await transaction.finish()
+            await refreshEntitlements()
+            return isProEntitled
         case .userCancelled:
-            // No-op
-            break
+            return false
         case .pending:
-            // No-op: waiting for approval (ask-to-buy, etc.)
-            break
+            // Ask-to-Buy or similar — entitlement arrives later via Transaction.updates
+            return false
         @unknown default:
-            break
+            return false
         }
     }
 
@@ -110,14 +112,23 @@ final class PurchaseManager: ObservableObject {
                 } catch {
                     print("StoreKit: transaction verification failed:", error.localizedDescription)
                 }
+                // Always re-scan current entitlements after any transaction event
+                // (handles renewals, expirations, refunds, Family Sharing changes)
+                await self.refreshEntitlements()
             }
         }
     }
 
     private func handle(transaction: Transaction) async {
-        // Update entitlement state if Pro product
-        if transaction.productID == ProductID.postrProMonthly.rawValue ||
-           transaction.productID == ProductID.postrProAnnual.rawValue {
+        let isOurProduct = transaction.productID == ProductID.postrProMonthly.rawValue
+                        || transaction.productID == ProductID.postrProAnnual.rawValue
+        guard isOurProduct else { return }
+
+        if transaction.revocationDate != nil {
+            // Explicit revocation (refund granted, Family Sharing removed) — revoke immediately
+            self.isProEntitled = false
+            self.currentTransactionID = nil
+        } else {
             self.isProEntitled = true
             self.currentTransactionID = String(transaction.id)
         }

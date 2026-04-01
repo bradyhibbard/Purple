@@ -74,38 +74,25 @@ struct MovieDetailView: View {
         isDownloading = true
         errorMessage = nil
 
-        URLSession.shared.dataTask(with: url) { data, response, error in
-            DispatchQueue.main.async {
-                isDownloading = false
+        Task {
+            do {
+                let (data, _) = try await URLSession.shared.data(from: url)
 
-                if let data = data {
-                    // MovieDetailView.swift (inside downloadPoster() after writing data)
-                    let safeTitle = slugify(movie.title)
-                    let filename = "\(movie.id)-\(safeTitle).jpg"
-                    let fileURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-                        .appendingPathComponent(filename)
+                let safeTitle = slugify(movie.title)
+                let filename = "\(movie.id)-\(safeTitle).jpg"
+                let fileURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                    .appendingPathComponent(filename)
 
-                    do {
-                        try data.write(to: fileURL)
+                try data.write(to: fileURL)
 
-                        // ⬇️ store just the filename
-                        let newPoster = Poster(
-                            id: UUID(),
-                            title: movie.title,
-                            imagePath: filename,
-                            isActive: false
-                        )
-
-                        viewModel.addInactivePoster(newPoster)
-                        dismiss()
-                    } catch {
-                        errorMessage = "Failed to save poster."
-                    }
-                } else {
-                    errorMessage = "Failed to download image."
-                }
+                let newPoster = Poster(id: UUID(), title: movie.title, imagePath: filename, isActive: false)
+                viewModel.addInactivePoster(newPoster)
+                dismiss()
+            } catch {
+                errorMessage = "Failed to download poster."
             }
-        }.resume()
+            isDownloading = false
+        }
     }
 
     private func slugify(_ s: String) -> String {
